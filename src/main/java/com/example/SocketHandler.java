@@ -1,3 +1,5 @@
+package com.example;
+
 import java.io.*;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -5,6 +7,7 @@ import java.nio.file.Files;
 
 public class SocketHandler implements Runnable {
     private static final String CARTELLA_DOCUMENTI = "documenti";
+    private static final String VERSIONE_PROTOCOLLO = "ARCH/1.0";
     private static final String[][] TIPI = {
         {"txt", "text/plain; charset=utf-8"},
         {"md",  "text/markdown; charset=utf-8"},
@@ -38,17 +41,41 @@ public class SocketHandler implements Runnable {
 
             String[] parti = pulita.split("\\s+");
 
-            if (!parti[0].equals("LEGGI")) {
+            if (parti.length != 3) {
+                inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "Numero di argomenti non valido.\n");
+                return;
+            }
+
+            String comando = parti[0];
+            String risorsa = parti[1];
+            String versione = parti[2];
+
+            if (!risorsa.startsWith("/")) {
+                inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "La risorsa deve iniziare con /.\n");
+                return;
+            }
+
+            if (!versione.startsWith("ARCH/")) {
+                inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "Versione protocollo non valida.\n");
+                return;
+            }
+
+            if (!versione.equals(VERSIONE_PROTOCOLLO)) {
+                inviaRisposta(out, 505, "Version Not Supported", "text/plain; charset=utf-8", "Versione del protocollo non supportata.\n");
+                return;
+            }
+
+            if (!comando.equals("LEGGI")) {
                 inviaRisposta(out, 501, "Not Implemented", "text/plain; charset=utf-8", "Comando non supportato.\n");
                 return;
             }
 
-            if (parti.length != 2 || !isNomeValido(parti[1])) {
-                inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "Sintassi non valida o nome file non ammesso.\n");
+            String nomeBase = risorsa.substring(1);
+            if (nomeBase.isEmpty() || !isNomeValido(nomeBase)) {
+                inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "Nome file non ammesso.\n");
                 return;
             }
 
-            String nomeBase = parti[1];
             File fileTrovato = null;
             String contentTypeTrovato = null;
 
@@ -82,7 +109,7 @@ public class SocketHandler implements Runnable {
 
     private void inviaRisposta(PrintWriter out, int codice, String frase, String tipoMime, String contenuto) {
         byte[] dati = contenuto.getBytes(StandardCharsets.UTF_8);
-        out.println(codice + " " + frase);
+        out.println(VERSIONE_PROTOCOLLO + " " + codice + " " + frase);
         out.println("Content-Type: " + tipoMime);
         out.println("Content-Length: " + dati.length);
         out.println();
@@ -94,3 +121,4 @@ public class SocketHandler implements Runnable {
         return !nome.contains(".") && !nome.contains("/") && !nome.contains("\\");
     }
 }
+
